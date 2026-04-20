@@ -36,11 +36,25 @@ get_tooltip() {
         return
     fi
     
-    # Get current hostname
+    # Get current hostname, account, and tailnet
     local hostname=$(echo "$status_json" | jq -r '.Self.HostName // "Unknown"')
-    
-    # Build tooltip with hostname and peers using Pango markup
+    local self_uid=$(echo "$status_json" | jq -r '.Self.UserID // empty')
+    local tailnet=$(echo "$status_json" | jq -r '.CurrentTailnet.Name // "Unknown"')
+
+    # Prefer the profile nickname (set via `tailscale switch`) when present,
+    # falling back to the account's display name, then its login.
+    local nickname=$(tailscale debug prefs 2>/dev/null | jq -r '.ProfileName // ""')
+    local account
+    if [[ -n "$nickname" ]]; then
+        account="$nickname"
+    else
+        account=$(echo "$status_json" | jq -r --arg u "$self_uid" '.User[$u] | (.DisplayName // "") as $d | if ($d | length) > 0 then $d else (.LoginName // "Unknown") end')
+    fi
+
+    # Build tooltip with hostname, account, tailnet, and peers using Pango markup
     local tooltip="<b>Hostname: <span foreground='#87CEEB'>$hostname</span></b>\n"
+    tooltip+="<b>Account: <span foreground='#87CEEB'>$account</span></b>\n"
+    tooltip+="<b>Tailnet: <span foreground='#87CEEB'>$tailnet</span></b>\n"
 
     tooltip+="\nPeers:\n"
     
